@@ -1,0 +1,41 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      LUALS_VERSION: 3.19.2
+      LUALS_SHA256: 93ad326b10f6c00911dd8c450fa098332dbd8f9f45d1052f5636a2d54479b947
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install lua-language-server
+        run: |
+          tarball="$RUNNER_TEMP/luals.tar.gz"
+          curl -fsSL -o "$tarball" "https://github.com/LuaLS/lua-language-server/releases/download/${LUALS_VERSION}/lua-language-server-${LUALS_VERSION}-linux-x64.tar.gz"
+          echo "${LUALS_SHA256}  $tarball" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/luals"
+          tar -xzf "$tarball" -C "$RUNNER_TEMP/luals"
+          echo "$RUNNER_TEMP/luals/bin" >> "$GITHUB_PATH"
+      - name: Library and example have no diagnostics
+        run: |
+          for dir in library examples; do
+            lua-language-server --check "$PWD/$dir" --checklevel=Hint --logpath "$RUNNER_TEMP/log-$dir"
+          done
+      - name: Mistakes in tests/negative are caught
+        run: tests/check-negative.sh
+      - name: Generator unit tests
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
